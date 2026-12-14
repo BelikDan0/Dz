@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Программа мониторинга загрязнения окружающей среды</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    {% set is_admin = (current_user.Role == 'Admin') %}
+    <header class="topbar">
+        <div class="topbar-left">
+            <span class="app-title">Мониторинг загрязнения окружающей среды</span>
+            <nav class="menu-bar" aria-label="Главное меню">
+                <div class="menu-dropdown">
+                    <button type="button" class="menu-trigger">Источник ▾</button>
+                    <div class="menu-panel">
+                        <button type="button" class="menu-item" onclick="openSourceModal(false)" {% if not is_admin %}disabled title="Только для администратора"{% endif %}>
+                            Добавить источник
+                        </button>
+                        <button type="button" class="menu-item" onclick="openSourceModal(true)" {% if not is_admin %}disabled title="Только для администратора"{% endif %}>
+                            Редактировать источник
+                        </button>
+                        <button type="button" class="menu-item" onclick="deleteSelectedSource()" {% if not is_admin %}disabled title="Только для администратора"{% endif %}>
+                            Удалить источник
+                        </button>
+                    </div>
+                </div>
+
+                <div class="menu-dropdown">
+                    <button type="button" class="menu-trigger">Выбросы ▾</button>
+                    <div class="menu-panel">
+                        <button type="button" class="menu-item" onclick="openEmissionModal(false)">
+                            Добавить выброс
+                        </button>
+                        <button type="button" class="menu-item" onclick="openEmissionModal(true)">
+                            Редактировать выброс
+                        </button>
+                        <button type="button" class="menu-item" onclick="deleteSelectedEmission()" {% if not is_admin %}disabled title="Только для администратора"{% endif %}>
+                            Удалить выброс
+                        </button>
+                        <button type="button" class="menu-item" onclick="showAllEmissions()">
+                            Показать все выбросы
+                        </button>
+                    </div>
+                </div>
+
+                <div class="menu-dropdown">
+                    <button type="button" class="menu-trigger">Расчет ▾</button>
+                    <div class="menu-panel">
+                        <button type="button" class="menu-item" onclick="calculateSourceSummary()">
+                            Суммарные выбросы по источнику
+                        </button>
+                    </div>
+                </div>
+
+                {% if is_admin %}
+                <a href="{{ url_for('admin_panel') }}" class="nav-link-btn">
+                    Администрирование
+                </a>
+                {% endif %}
+
+                <div class="menu-dropdown">
+                    <button type="button" class="menu-trigger">Аккаунт ▾</button>
+                    <div class="menu-panel">
+                        <a href="{{ url_for('logout') }}" class="menu-item">Сменить пользователя</a>
+                        <a href="{{ url_for('logout') }}" class="menu-item">Выход</a>
+                    </div>
+                </div>
+            </nav>
+        </div>
+
+        <div class="topbar-right">
+            <span class="role-pill">{{ current_user.Username }} · {{ current_user.role_display() }}</span>
+            <a href="{{ url_for('logout') }}" class="btn btn-secondary btn-sm">Сменить пользователя</a>
+        </div>
+    </header>
+
+    <main class="main-container">
+        <!-- Upper Master Table: Sources -->
+        <section class="panel-card">
+            <div class="panel-header">
+                <div class="panel-title-group">
+                    <h2 class="panel-title">Источник выбросов</h2>
+                    <span class="filter-badge">Клик по строке фильтрует выбросы (Master-Detail)</span>
+                </div>
+                <div class="toolbar-actions">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="openSourceModal(false)" {% if not is_admin %}disabled title="Только для администратора"{% endif %}>
+                        + Добавить источник
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="openSourceModal(true)" {% if not is_admin %}disabled title="Только для администратора"{% endif %}>
+                        Редактировать
+                    </button>
+                    <button type="button" class="btn btn-danger btn-sm" onclick="deleteSelectedSource()" {% if not is_admin %}disabled title="Только для администратора"{% endif %}>
+                        Удалить
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table class="data-grid" id="sourcesTable">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>Название</th>
+                            <th>Адрес</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sourcesTbody"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Lower Detail Table: Emissions -->
+        <section class="panel-card">
+            <div class="panel-header">
+                <div class="panel-title-group">
+                    <h2 class="panel-title">Выбросы</h2>
+                    <span class="filter-badge" id="emissionsFilterBadge">По выбранному источнику</span>
+                </div>
+                <div class="toolbar-actions">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="openEmissionModal(false)">
+                        + Добавить выброс
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="openEmissionModal(true)">
+                        Редактировать
+                    </button>
+                    <button type="button" class="btn btn-danger btn-sm" onclick="deleteSelectedEmission()" {% if not is_admin %}disabled title="Только для администратора"{% endif %}>
+                        Удалить
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="showAllEmissions()">
+                        Показать все выбросы
+                    </button>
+                </div>
+            </div>
+
+            <div class="table-wrap">
+                <table class="data-grid" id="emissionsTable">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>ID_Источника</th>
+                            <th>Предприятие</th>
+                            <th>Количество (т)</th>
+                            <th>Вещество</th>
+                            <th>Дата</th>
+                        </tr>
+                    </thead>
+                    <tbody id="emissionsTbody"></tbody>
+                </table>
+            </div>
+
+            <div class="analytics-bar">
+                <div class="analytics-buttons">
+                    <button type="button" class="btn btn-secondary" onclick="filterExtremeEmissions('min')">
+                        Минимальные выбросы
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="filterExtremeEmissions('max')">
+                        Максимальные выбросы
+                    </button>
+                    <button type="button" class="btn btn-primary" onclick="calculateSourceSummary()">
+                        Суммарные выбросы по источнику
+                    </button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="status-bar">
+        <span>Пользователь: <strong>{{ current_user.Username }}</strong> | Роль: <strong>{{ current_user.role_display() }}</strong></span>
+        <span>БД: SQLite (MyDataBase.db)</span>
+    </footer>
+
+    <!-- Source Modal -->
+    <div class="modal-backdrop" id="sourceModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="sourceModalTitle">Добавить источник выбросов</h3>
+                <button type="button" class="modal-close" onclick="closeModal('sourceModal')">&times;</button>
+            </div>
+            <form id="sourceForm" onsubmit="submitSourceForm(event)">
+                <div class="modal-body">
+                    <input type="hidden" id="sourceEditId">
+                    <div class="form-group">
+                        <label for="sourceNameInput">Название</label>
+                        <input id="sourceNameInput" type="text" class="form-control" required placeholder="Например: ТЭЦ-1">
+                    </div>
+                    <div class="form-group">
+                        <label for="sourceAddressInput">Адрес</label>
+                        <input id="sourceAddressInput" type="text" class="form-control" placeholder="Например: ул. Промышленная, 14">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('sourceModal')">Отмена</button>
+                    <button type="submit" class="btn btn-primary">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Emission Modal -->
+    <div class="modal-backdrop" id="emissionModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="emissionModalTitle">Добавить выброс</h3>
+                <button type="button" class="modal-close" onclick="closeModal('emissionModal')">&times;</button>
+            </div>
+            <form id="emissionForm" onsubmit="submitEmissionForm(event)">
+                <div class="modal-body">
+                    <input type="hidden" id="emissionEditId">
+                    <div class="form-group">
+                        <label for="emissionSourceSelect">Источник</label>
+                        <select id="emissionSourceSelect" class="form-control" required></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="emissionSubstanceInput">Вещество</label>
+                        <input id="emissionSubstanceInput" type="text" class="form-control" placeholder="Например: Диоксид серы">
+                    </div>
+                    <div class="form-group">
+                        <label for="emissionCountInput">Количество (т)</label>
+                        <input id="emissionCountInput" type="number" class="form-control" min="0.01" max="100000" step="0.01" value="10.00" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="emissionDateInput">Дата</label>
+                        <input id="emissionDateInput" type="date" class="form-control" value="{{ today_iso }}" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('emissionModal')">Отмена</button>
+                    <button type="submit" class="btn btn-primary">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Info / Summary Result Modal -->
+    <div class="modal-backdrop" id="infoModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3 id="infoModalTitle">Результат расчета</h3>
+                <button type="button" class="modal-close" onclick="closeModal('infoModal')">&times;</button>
+            </div>
+            <div class="modal-body" id="infoModalBody" style="white-space: pre-line; font-size: 14px; line-height: 1.5;"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" onclick="closeModal('infoModal')">ОК</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Modal -->
+    <div class="modal-backdrop" id="confirmModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Подтверждение</h3>
+                <button type="button" class="modal-close" onclick="closeModal('confirmModal')">&times;</button>
+            </div>
+            <div class="modal-body" id="confirmModalText" style="font-size: 14px; line-height: 1.5;"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('confirmModal')">Нет</button>
+                <button type="button" class="btn btn-danger" id="confirmModalYesBtn">Да</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+        const IS_ADMIN = {{ is_admin | tojson }};
+        const TODAY_ISO = {{ today_iso | tojson }};
+        let sources = {{ sources | tojson }};
+        let emissions = {{ emissions | tojson }};
+        let selectedSourceId = {{ selected_source_id | tojson }};
+        let selectedEmissionId = emissions.length > 0 ? emissions[0].id : null;
+        let currentFilterLabel = selectedSourceId ? "По выбранному источнику" : "Все выбросы";
+
+        // Dropdown menu toggling
+        document.querySelectorAll(".menu-trigger").forEach(btn => {
+            btn.addEventListener("click", (e) => {
+                e.stopPropagation();
+                const parent = btn.closest(".menu-dropdown");
+                const wasOpen = parent.classList.contains("open");
+                document.querySelectorAll(".menu-dropdown.open").forEach(d => d.classList.remove("open"));
+                if (!wasOpen) parent.classList.add("open");
+            });
+        });
+        document.addEventListener("click", () => {
+            document.querySelectorAll(".menu-dropdown.open").forEach(d => d.classList.remove("open"));
+        });
+
+        function showToast(message, type = "info") {
+            const container = document.getElementById("toastContainer");
+            const el = document.createElement("div");
+            el.className = `toast ${type}`;
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 3500);
+        }
+
+        function openModal(id) {
+            document.getElementById(id).classList.add("open");
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove("open");
+        }
+
+        function showConfirm(text, onConfirm) {
+            document.getElementById("confirmModalText").textContent = text;
+            const yesBtn = document.getElementById("confirmModalYesBtn");
+            const handler = () => {
+                closeModal("confirmModal");
+                yesBtn.removeEventListener("click", handler);
+                onConfirm();
+            };
+            yesBtn.replaceWith(yesBtn.cloneNode(true));
+            document.getElementById("confirmModalYesBtn").addEventListener("click", handler);
+            openModal("confirmModal");
+        }
+
+        function renderSources() {
+            const tbody = document.getElementById("sourcesTbody");
+            tbody.innerHTML = "";
+            if (sources.length === 0) {
+                const tr = document.createElement("tr");
+                tr.className = "empty-row";
+                const td = document.createElement("td");
+                td.colSpan = 3;
+                td.textContent = "Нет зарегистрированных источников выбросов";
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+                return;
+            }
+            sources.forEach(s => {
+                const tr = document.createElement("tr");
+                if (s.id === selectedSourceId) tr.classList.add("selected");
+                tr.addEventListener("click", () => selectSource(s.id));
+                tr.addEventListener("dblclick", () => {
+                    if (IS_ADMIN) {
+                        selectedSourceId = s.id;
+                        openSourceModal(true);
+                    }
+                });
+
+                [s.id, s.name, s.address].forEach(val => {
+                    const td = document.createElement("td");
+                    td.textContent = val;
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderEmissions() {
+            const tbody = document.getElementById("emissionsTbody");
+            document.getElementById("emissionsFilterBadge").textContent = currentFilterLabel;
+            tbody.innerHTML = "";
+            if (emissions.length === 0) {
+                const tr = document.createElement("tr");
+                tr.className = "empty-row";
+                const td = document.createElement("td");
+                td.colSpan = 6;
+                td.textContent = "Нет записей о выбросах для выбранного фильтра";
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+                return;
+            }
+            emissions.forEach(em => {
+                const tr = document.createElement("tr");
+                if (em.id === selectedEmissionId) tr.classList.add("selected");
+                tr.addEventListener("click", () => {
+                    selectedEmissionId = em.id;
+                    renderEmissions();
+                });
+                tr.addEventListener("dblclick", () => {
+                    selectedEmissionId = em.id;
+                    openEmissionModal(true);
+                });
+
+                [em.id, em.source_id, em.source_name, em.count, em.substance, em.date].forEach(val => {
+                    const td = document.createElement("td");
+                    td.textContent = val;
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function apiJson(url, options = {}) {
+            const resp = await fetch(url, {
+                headers: { "Content-Type": "application/json" },
+                ...options,
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+                throw new Error(data.error || `Ошибка ${resp.status}`);
+            }
+            return data;
+        }
+
+        async function loadSources(preserveSelection = true) {
+            const data = await apiJson("/api/sources");
+            sources = data.sources;
+            if (!preserveSelection || !sources.some(s => s.id === selectedSourceId)) {
+                selectedSourceId = sources.length > 0 ? sources[0].id : null;
+            }
+            renderSources();
+        }
+
+        async function loadEmissions(params = {}, label = "Все выбросы") {
+            const qs = new URLSearchParams(params).toString();
+            const url = qs ? `/api/emissions?${qs}` : "/api/emissions";
+            const data = await apiJson(url);
+            emissions = data.emissions;
+            selectedEmissionId = emissions.length > 0 ? emissions[0].id : null;
+            currentFilterLabel = label;
+            renderEmissions();
+        }
+
+        async function selectSource(sourceId) {
+            selectedSourceId = sourceId;
+            renderSources();
+            const src = sources.find(s => s.id === sourceId);
+            await loadEmissions(
+                { source_id: sourceId },
+                src ? `Источник: ${src.name}` : "По выбранному источнику"
+            );
+        }
+
+        async function showAllEmissions() {
+            await loadEmissions({}, "Все выбросы");
+        }
+
+        async function filterExtremeEmissions(mode) {
+            const label = mode === "min" ? "Минимальные выбросы" : "Максимальные выбросы";
+            await loadEmissions({ filter: mode }, label);
+        }
+
+        async function calculateSourceSummary() {
+            if (!selectedSourceId) {
+                showToast("Выберите источник выбросов в верхней таблице.", "error");
+                return;
+            }
+            try {
+                const data = await apiJson(`/api/sources/${selectedSourceId}/summary`);
+                document.getElementById("infoModalTitle").textContent = "Результат расчета";
+                document.getElementById("infoModalBody").textContent =
+                    `Предприятие: ${data.source_name}\nСуммарный объем выбросов: ${data.total.toFixed(2)} т.`;
+                openModal("infoModal");
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        }
+
+        function openSourceModal(isEdit) {
+            if (!IS_ADMIN) return;
+            const editInput = document.getElementById("sourceEditId");
+            const nameInput = document.getElementById("sourceNameInput");
+            const addrInput = document.getElementById("sourceAddressInput");
+
+            if (isEdit) {
+                const src = sources.find(s => s.id === selectedSourceId);
+                if (!src) {
+                    showToast("Выберите источник для редактирования.", "error");
+                    return;
+                }
+                document.getElementById("sourceModalTitle").textContent = "Редактировать источник выбросов";
+                editInput.value = src.id;
+                nameInput.value = src.name;
+                addrInput.value = src.address;
+            } else {
+                document.getElementById("sourceModalTitle").textContent = "Добавить источник выбросов";
+                editInput.value = "";
+                nameInput.value = "";
+                addrInput.value = "";
+            }
+            openModal("sourceModal");
+        }
+
+        async function submitSourceForm(event) {
+            event.preventDefault();
+            const editId = document.getElementById("sourceEditId").value;
+            const payload = {
+                name: document.getElementById("sourceNameInput").value,
+                address: document.getElementById("sourceAddressInput").value,
+            };
+            try {
+                if (editId) {
+                    await apiJson(`/api/sources/${editId}`, {
+                        method: "PUT",
+                        body: JSON.stringify(payload),
+                    });
+                    showToast("Источник обновлён.", "success");
+                } else {
+                    const res = await apiJson("/api/sources", {
+                        method: "POST",
+                        body: JSON.stringify(payload),
+                    });
+                    selectedSourceId = res.source.id;
+                    showToast("Источник добавлен.", "success");
+                }
+                closeModal("sourceModal");
+                await loadSources(true);
+                if (selectedSourceId) await selectSource(selectedSourceId);
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        }
+
+        function deleteSelectedSource() {
+            if (!IS_ADMIN) return;
+            const src = sources.find(s => s.id === selectedSourceId);
+            if (!src) {
+                showToast("Выберите источник для удаления.", "error");
+                return;
+            }
+            showConfirm(`Удалить источник «${src.name}» и все связанные выбросы?`, async () => {
+                try {
+                    await apiJson(`/api/sources/${src.id}`, { method: "DELETE" });
+                    showToast("Источник удалён.", "success");
+                    await loadSources(false);
+                    if (selectedSourceId) {
+                        await selectSource(selectedSourceId);
+                    } else {
+                        await showAllEmissions();
+                    }
+                } catch (err) {
+                    showToast(err.message, "error");
+                }
+            });
+        }
+
+        function openEmissionModal(isEdit) {
+            if (sources.length === 0) {
+                showToast("Сначала добавьте хотя бы один источник.", "error");
+                return;
+            }
+            const selectEl = document.getElementById("emissionSourceSelect");
+            selectEl.innerHTML = "";
+            sources.forEach(s => {
+                const opt = document.createElement("option");
+                opt.value = s.id;
+                opt.textContent = s.name;
+                selectEl.appendChild(opt);
+            });
+
+            const editInput = document.getElementById("emissionEditId");
+            const substanceInput = document.getElementById("emissionSubstanceInput");
+            const countInput = document.getElementById("emissionCountInput");
+            const dateInput = document.getElementById("emissionDateInput");
+
+            if (isEdit) {
+                const em = emissions.find(e => e.id === selectedEmissionId);
+                if (!em) {
+                    showToast("Выберите запись о выбросе для редактирования.", "error");
+                    return;
+                }
+                document.getElementById("emissionModalTitle").textContent = "Редактировать выброс";
+                editInput.value = em.id;
+                selectEl.value = em.source_id;
+                substanceInput.value = em.substance;
+                countInput.value = em.count;
+                dateInput.value = em.iso_date || TODAY_ISO;
+            } else {
+                document.getElementById("emissionModalTitle").textContent = "Добавить выброс";
+                editInput.value = "";
+                if (selectedSourceId) selectEl.value = selectedSourceId;
+                substanceInput.value = "";
+                countInput.value = "10.00";
+                dateInput.value = TODAY_ISO;
+            }
+            openModal("emissionModal");
+        }
+
+        async function submitEmissionForm(event) {
+            event.preventDefault();
+            const editId = document.getElementById("emissionEditId").value;
+            const payload = {
+                source_id: Number(document.getElementById("emissionSourceSelect").value),
+                substance: document.getElementById("emissionSubstanceInput").value,
+                count: Number(document.getElementById("emissionCountInput").value),
+                date: document.getElementById("emissionDateInput").value,
+            };
+            try {
+                if (editId) {
+                    await apiJson(`/api/emissions/${editId}`, {
+                        method: "PUT",
+                        body: JSON.stringify(payload),
+                    });
+                    showToast("Запись о выбросе обновлена.", "success");
+                } else {
+                    await apiJson("/api/emissions", {
+                        method: "POST",
+                        body: JSON.stringify(payload),
+                    });
+                    showToast("Выброс зарегистрирован.", "success");
+                }
+                closeModal("emissionModal");
+                await selectSource(payload.source_id);
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        }
+
+        function deleteSelectedEmission() {
+            if (!IS_ADMIN) return;
+            const em = emissions.find(e => e.id === selectedEmissionId);
+            if (!em) {
+                showToast("Выберите выброс для удаления.", "error");
+                return;
+            }
+            showConfirm(
+                `Удалить запись о выбросе «${em.substance}» (${Number(em.count).toFixed(2)} т.)?`,
+                async () => {
+                    try {
+                        await apiJson(`/api/emissions/${em.id}`, { method: "DELETE" });
+                        showToast("Запись о выбросе удалена.", "success");
+                        if (selectedSourceId && currentFilterLabel.startsWith("Источник:")) {
+                            await selectSource(selectedSourceId);
+                        } else {
+                            await showAllEmissions();
+                        }
+                    } catch (err) {
+                        showToast(err.message, "error");
+                    }
+                }
+            );
+        }
+
+        // Initial render
+        if (selectedSourceId) {
+            const src = sources.find(s => s.id === selectedSourceId);
+            if (src) currentFilterLabel = `Источник: ${src.name}`;
+        }
+        renderSources();
+        renderEmissions();
+    </script>
+</body>
+</html>

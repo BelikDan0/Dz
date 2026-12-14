@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Панель управления СУБД — Администрирование</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+    <header class="topbar">
+        <div class="topbar-left">
+            <span class="app-title">Панель управления СУБД</span>
+            <nav class="menu-bar">
+                <a href="{{ url_for('index') }}" class="nav-link-btn">← Назад к мониторингу</a>
+            </nav>
+        </div>
+        <div class="topbar-right">
+            <span class="role-pill">{{ current_user.Username }} · {{ current_user.role_display() }}</span>
+            <a href="{{ url_for('logout') }}" class="btn btn-secondary btn-sm">Выход</a>
+        </div>
+    </header>
+
+    <main class="main-container">
+        <section class="panel-card">
+            <div class="tabs-nav">
+                <button type="button" class="tab-btn active" onclick="switchTab('users', this)">
+                    Пользователи и роли
+                </button>
+                <button type="button" class="tab-btn" onclick="switchTab('audit', this)">
+                    Журнал аудита
+                </button>
+            </div>
+
+            <!-- Tab 1: Users & Roles -->
+            <div class="tab-pane active" id="tab-users">
+                <div class="table-wrap table-wrap-tall">
+                    <table class="data-grid">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Логин</th>
+                                <th>Роль</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usersTbody"></tbody>
+                    </table>
+                </div>
+                <div class="toolbar-actions">
+                    <button type="button" class="btn btn-primary" onclick="openAddUserModal()">
+                        Добавить пользователя
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="toggleSelectedRole()">
+                        Сменить роль
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="openResetPasswordModal()">
+                        Сбросить пароль
+                    </button>
+                    <button type="button" class="btn btn-danger" onclick="deleteSelectedUser()">
+                        Удалить
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tab 2: Audit Log -->
+            <div class="tab-pane" id="tab-audit">
+                <div class="panel-header">
+                    <div class="toolbar-actions">
+                        <label for="auditUserFilter" style="font-size: 13px; font-weight: 600;">Пользователь:</label>
+                        <select id="auditUserFilter" class="form-control" style="width: 210px;" onchange="loadAuditLogs()">
+                            <option value="">Все пользователи</option>
+                            {% for uname in usernames %}
+                            <option value="{{ uname }}">{{ uname }}</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" class="btn btn-secondary" onclick="loadAuditLogs()">
+                            Обновить
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-danger" onclick="clearAuditLogs()">
+                        Очистить журнал
+                    </button>
+                </div>
+
+                <div class="table-wrap table-wrap-tall">
+                    <table class="data-grid">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>Время</th>
+                                <th>Пользователь</th>
+                                <th>Действие</th>
+                                <th>Таблица</th>
+                                <th>Подробности</th>
+                            </tr>
+                        </thead>
+                        <tbody id="auditTbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <footer class="status-bar">
+        <span>Пользователь: <strong>{{ current_user.Username }}</strong> | Роль: <strong>{{ current_user.role_display() }}</strong></span>
+        <span>БД: SQLite (MyDataBase.db)</span>
+    </footer>
+
+    <!-- Add User Modal -->
+    <div class="modal-backdrop" id="addUserModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Новый пользователь</h3>
+                <button type="button" class="modal-close" onclick="closeModal('addUserModal')">&times;</button>
+            </div>
+            <form onsubmit="submitAddUser(event)">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label for="newUsername">Логин</label>
+                        <input id="newUsername" type="text" class="form-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="newPassword">Пароль</label>
+                        <input id="newPassword" type="password" class="form-control" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="newRole">Роль</label>
+                        <select id="newRole" class="form-control">
+                            <option value="User">User (Оператор)</option>
+                            <option value="Admin">Admin (Администратор)</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('addUserModal')">Отмена</button>
+                    <button type="submit" class="btn btn-primary">Создать</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Reset Password Modal -->
+    <div class="modal-backdrop" id="resetPassModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Сброс пароля</h3>
+                <button type="button" class="modal-close" onclick="closeModal('resetPassModal')">&times;</button>
+            </div>
+            <form onsubmit="submitResetPassword(event)">
+                <div class="modal-body">
+                    <p id="resetPassLabel" style="margin-top: 0; font-size: 13.5px;"></p>
+                    <div class="form-group">
+                        <label for="resetPasswordInput">Новый пароль</label>
+                        <input id="resetPasswordInput" type="password" class="form-control" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('resetPassModal')">Отмена</button>
+                    <button type="submit" class="btn btn-primary">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Confirm Modal -->
+    <div class="modal-backdrop" id="confirmModal">
+        <div class="modal-card">
+            <div class="modal-header">
+                <h3>Подтверждение</h3>
+                <button type="button" class="modal-close" onclick="closeModal('confirmModal')">&times;</button>
+            </div>
+            <div class="modal-body" id="confirmModalText" style="font-size: 14px;"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" onclick="closeModal('confirmModal')">Нет</button>
+                <button type="button" class="btn btn-danger" id="confirmModalYesBtn">Да</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+        let users = {{ users | tojson }};
+        let logs = {{ logs | tojson }};
+        let selectedUserId = users.length > 0 ? users[0].id : null;
+
+        function switchTab(tabName, btn) {
+            document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+            document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+            btn.classList.add("active");
+            document.getElementById(`tab-${tabName}`).classList.add("active");
+            if (tabName === "audit") loadAuditLogs();
+        }
+
+        function showToast(message, type = "info") {
+            const container = document.getElementById("toastContainer");
+            const el = document.createElement("div");
+            el.className = `toast ${type}`;
+            el.textContent = message;
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 3500);
+        }
+
+        function openModal(id) {
+            document.getElementById(id).classList.add("open");
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove("open");
+        }
+
+        function showConfirm(text, onConfirm) {
+            document.getElementById("confirmModalText").textContent = text;
+            const yesBtn = document.getElementById("confirmModalYesBtn");
+            const clone = yesBtn.cloneNode(true);
+            yesBtn.replaceWith(clone);
+            clone.addEventListener("click", () => {
+                closeModal("confirmModal");
+                onConfirm();
+            });
+            openModal("confirmModal");
+        }
+
+        async function apiJson(url, options = {}) {
+            const resp = await fetch(url, {
+                headers: { "Content-Type": "application/json" },
+                ...options,
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+                throw new Error(data.error || `Ошибка ${resp.status}`);
+            }
+            return data;
+        }
+
+        function renderUsers() {
+            const tbody = document.getElementById("usersTbody");
+            tbody.innerHTML = "";
+            users.forEach(u => {
+                const tr = document.createElement("tr");
+                if (u.id === selectedUserId) tr.classList.add("selected");
+                tr.addEventListener("click", () => {
+                    selectedUserId = u.id;
+                    renderUsers();
+                });
+                [u.id, u.username, u.role_display].forEach(val => {
+                    const td = document.createElement("td");
+                    td.textContent = val;
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderAuditLogs() {
+            const tbody = document.getElementById("auditTbody");
+            tbody.innerHTML = "";
+            if (logs.length === 0) {
+                const tr = document.createElement("tr");
+                tr.className = "empty-row";
+                const td = document.createElement("td");
+                td.colSpan = 6;
+                td.textContent = "Записей в журнале аудита нет";
+                tr.appendChild(td);
+                tbody.appendChild(tr);
+                return;
+            }
+            logs.forEach(entry => {
+                const tr = document.createElement("tr");
+                [
+                    entry.id,
+                    entry.timestamp,
+                    entry.username,
+                    entry.action,
+                    entry.entity_name,
+                    entry.details,
+                ].forEach(val => {
+                    const td = document.createElement("td");
+                    td.textContent = val;
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
+        }
+
+        async function loadUsers() {
+            const data = await apiJson("/api/admin/users");
+            users = data.users;
+            if (!users.some(u => u.id === selectedUserId)) {
+                selectedUserId = users.length > 0 ? users[0].id : null;
+            }
+            renderUsers();
+        }
+
+        async function loadAuditLogs() {
+            const filterEl = document.getElementById("auditUserFilter");
+            const current = filterEl.value;
+            const qs = current ? `?username=${encodeURIComponent(current)}` : "";
+            const data = await apiJson(`/api/admin/audit${qs}`);
+            logs = data.logs;
+
+            filterEl.innerHTML = "";
+            const allOpt = document.createElement("option");
+            allOpt.value = "";
+            allOpt.textContent = "Все пользователи";
+            filterEl.appendChild(allOpt);
+            data.usernames.forEach(uname => {
+                const opt = document.createElement("option");
+                opt.value = uname;
+                opt.textContent = uname;
+                filterEl.appendChild(opt);
+            });
+            filterEl.value = data.usernames.includes(current) ? current : "";
+            renderAuditLogs();
+        }
+
+        function openAddUserModal() {
+            document.getElementById("newUsername").value = "";
+            document.getElementById("newPassword").value = "";
+            document.getElementById("newRole").value = "User";
+            openModal("addUserModal");
+        }
+
+        async function submitAddUser(event) {
+            event.preventDefault();
+            try {
+                await apiJson("/api/admin/users", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        username: document.getElementById("newUsername").value,
+                        password: document.getElementById("newPassword").value,
+                        role: document.getElementById("newRole").value,
+                    }),
+                });
+                closeModal("addUserModal");
+                showToast("Пользователь создан.", "success");
+                await loadUsers();
+                await loadAuditLogs();
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        }
+
+        async function toggleSelectedRole() {
+            if (!selectedUserId) {
+                showToast("Выберите пользователя.", "error");
+                return;
+            }
+            try {
+                await apiJson(`/api/admin/users/${selectedUserId}/toggle-role`, { method: "POST" });
+                showToast("Роль пользователя изменена.", "success");
+                await loadUsers();
+                await loadAuditLogs();
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        }
+
+        function openResetPasswordModal() {
+            const user = users.find(u => u.id === selectedUserId);
+            if (!user) {
+                showToast("Выберите пользователя.", "error");
+                return;
+            }
+            document.getElementById("resetPassLabel").textContent = `Пользователь: ${user.username}`;
+            document.getElementById("resetPasswordInput").value = "";
+            openModal("resetPassModal");
+        }
+
+        async function submitResetPassword(event) {
+            event.preventDefault();
+            try {
+                await apiJson(`/api/admin/users/${selectedUserId}/reset-password`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                        password: document.getElementById("resetPasswordInput").value,
+                    }),
+                });
+                closeModal("resetPassModal");
+                showToast("Пароль обновлён.", "success");
+                await loadAuditLogs();
+            } catch (err) {
+                showToast(err.message, "error");
+            }
+        }
+
+        function deleteSelectedUser() {
+            const user = users.find(u => u.id === selectedUserId);
+            if (!user) {
+                showToast("Выберите пользователя.", "error");
+                return;
+            }
+            showConfirm(`Удалить пользователя «${user.username}»?`, async () => {
+                try {
+                    await apiJson(`/api/admin/users/${user.id}`, { method: "DELETE" });
+                    showToast("Пользователь удалён.", "success");
+                    await loadUsers();
+                    await loadAuditLogs();
+                } catch (err) {
+                    showToast(err.message, "error");
+                }
+            });
+        }
+
+        function clearAuditLogs() {
+            showConfirm("Очистить все записи журнала аудита?", async () => {
+                try {
+                    await apiJson("/api/admin/audit", { method: "DELETE" });
+                    showToast("Журнал аудита очищен.", "success");
+                    await loadAuditLogs();
+                } catch (err) {
+                    showToast(err.message, "error");
+                }
+            });
+        }
+
+        renderUsers();
+        renderAuditLogs();
+    </script>
+</body>
+</html>

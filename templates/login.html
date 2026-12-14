@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Авторизация — Мониторинг загрязнения окружающей среды</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body class="login-body">
+    <div class="login-card">
+        <div class="login-brand">
+            <span class="login-badge">Flask + SQLite + RBAC</span>
+            <h1>Мониторинг загрязнения окружающей среды</h1>
+            <p>Выполните вход в систему для работы с реестром источников и выбросов</p>
+        </div>
+
+        {% if error %}
+        <div class="alert-error">{{ error }}</div>
+        {% endif %}
+
+        <form method="post" action="{{ url_for('login') }}">
+            <div class="form-group">
+                <label for="username">Логин</label>
+                <input
+                    id="username"
+                    name="username"
+                    type="text"
+                    class="form-control"
+                    value="{{ username }}"
+                    required
+                    autofocus
+                    autocomplete="username"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="password">Пароль</label>
+                <input
+                    id="password"
+                    name="password"
+                    type="password"
+                    class="form-control"
+                    required
+                    autocomplete="current-password"
+                >
+            </div>
+
+            <div class="login-hint">
+                <span>Тестовые учётные записи: <strong>admin / admin</strong>, <strong>user / user</strong></span>
+                <div class="quick-fill-row">
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="fillCredentials('admin', 'admin')">
+                        Заполнить admin
+                    </button>
+                    <button type="button" class="btn btn-secondary btn-sm" onclick="fillCredentials('user', 'user')">
+                        Заполнить user
+                    </button>
+                </div>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-full">Войти</button>
+        </form>
+    </div>
+
+    <script>
+        function fillCredentials(login, password) {
+            document.getElementById("username").value = login;
+            document.getElementById("password").value = password;
+        }
+    </script>
+</body>
+</html>
